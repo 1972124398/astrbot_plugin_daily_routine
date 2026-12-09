@@ -151,6 +151,20 @@ class Interop(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(other.current(token))
         other.close()
 
+    async def test_runtime_reads_effective_session_on_new_sdk(self):
+        async def resolve(*, umo, platform_name):
+            self.assertEqual(umo, origin)
+            self.assertEqual(platform_name, "test")
+            return "friend", {"prompt": "朋友"}, False
+
+        origin = Event().unified_msg_origin
+        self.context.persona_manager = SimpleNamespace(resolve_selected_persona=resolve)
+        self.context.get_config = lambda **_: {"platform_settings": {"id_blacklist": [origin]}}
+        runtime = Runtime(self.context, {}, self.plugin.link)
+        self.assertEqual(await runtime.resolve_persona(origin, "test", None), ("friend", {"prompt": "朋友"}, False))
+        with patch.dict(sys.modules, {"astrbot.core.star.session_llm_manager": None}):
+            self.assertFalse(await runtime.enabled(origin))
+
     async def test_runtime_invokes_current_mood_without_rewriting_persona(self):
         async def mood(event, request):
             request.extra_user_content_parts.append(SimpleNamespace(text="这会儿心情很安静"))

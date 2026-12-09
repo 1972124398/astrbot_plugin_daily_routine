@@ -190,6 +190,27 @@ class Hooks(unittest.IsolatedAsyncioTestCase):
             runtime.send.assert_not_awaited()
             self.assertTrue(p["offered"])
 
+    async def test_negative_decision_consumes_greeting_opportunity_without_sending(self):
+        event = Event()
+        _, profile = self.plugin.identity(event)
+        profile["last_human"] = stamp("2026-11-23T20:00")
+        view = SimpleNamespace(persona_id="friend", persona="p", history=[])
+        self.plugin.runtime = SimpleNamespace(
+            enabled=AsyncMock(return_value=True), view=AsyncMock(return_value=view),
+            draft=AsyncMock(), send=AsyncMock(),
+        )
+        self.plugin.config.update(
+            proactive_enabled=True, proactive_origins=[event.unified_msg_origin], decision_provider_id="routine-judge"
+        )
+        decide = AsyncMock(return_value=False)
+        self.context.decision = SimpleNamespace(yes_no=decide)
+        with patch("astrbot_plugin_daily_routine.main.time.time", return_value=stamp("2026-11-24T08:00")):
+            await self.plugin.greet(profile)
+        self.assertEqual(decide.await_args.kwargs["provider_id"], "routine-judge")
+        self.assertTrue(profile["offered"])
+        self.plugin.runtime.draft.assert_not_awaited()
+        self.plugin.runtime.send.assert_not_awaited()
+
     async def test_greeting_does_not_repeat_until_human_replies(self):
         event = Event()
         _, p = self.plugin.identity(event)

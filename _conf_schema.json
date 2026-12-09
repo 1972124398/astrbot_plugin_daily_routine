@@ -86,6 +86,13 @@
     "hint": "仅支持已有真实交流的私聊；不支持群聊群发。",
     "_special": "umo"
   },
+  "decision_provider_id": {
+    "description": "主动问候决策模型 ID",
+    "type": "string",
+    "default": "",
+    "_special": "select_provider_decision",
+    "hint": "选择或填写 AstrBot「模型提供商 → 判断」中的提供商 ID。决策模型判断此刻是否适合开口，问候正文由原模型生成。留空或决策服务不可用时沿用原流程。"
+  },
   "greeting_provider_id": {
     "description": "主动问候模型",
     "type": "string",

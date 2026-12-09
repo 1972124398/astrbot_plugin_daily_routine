@@ -90,8 +90,11 @@ class DailyRoutine(Star):
         if origins and origin not in origins and conversation_key(origin) not in origins:
             return False
         try:
-            enabled = self.context.get_config(umo=origin).get("plugin_set", ["*"])
-            return any(key in enabled for key in ("*", NAME, getattr(self, "plugin_id", "")))
+            config = self.context.get_config(umo=origin)
+            names = (NAME, getattr(self, "plugin_id", ""))
+            disabled = config.get("disabled_plugins", [])
+            enabled = config.get("plugin_set", ["*"])
+            return not any(name in disabled for name in names) and any(key in enabled for key in ("*", *names))
         except Exception:
             return False
 
@@ -110,10 +113,7 @@ class DailyRoutine(Star):
             manager = self.context.conversation_manager
             cid = await manager.get_curr_conversation_id(origin)
             conversation = await manager.get_conversation(origin, cid) if cid else None
-            persona, _, _, _ = await self.context.persona_manager.resolve_selected_persona(
-                umo=origin, conversation_persona_id=getattr(conversation, "persona_id", None),
-                platform_name=event.get_platform_name(), provider_settings=self.context.get_config(umo=origin).get("provider_settings", {}),
-            )
+            persona, _, _ = await self.runtime.resolve_persona(origin, event.get_platform_name(), conversation)
             event.set_extra("_trace_persona_id", persona)
         return self.identity(event)
 
@@ -537,7 +537,8 @@ class DailyRoutine(Star):
         try:
             profile["last_checked"] = now
             self.changed()
-            async with asyncio.timeout(float(self.config.get("analysis_timeout_seconds", 60))):
+            timeout = float(self.config.get("analysis_timeout_seconds", 60))
+            async with asyncio.timeout(timeout):
                 view = await self.runtime.view(profile)
                 if view.persona_id != profile["persona"]:
                     return
@@ -545,7 +546,21 @@ class DailyRoutine(Star):
                            "daily_memory": recall(view_profile, "我的日常", now, self.config),
                            "long_term_memory": self.cognition_background(profile),
                            "mood": self.link.snapshot("short_term_mood", origin)}
-                line = await self.runtime.draft(view, GREETING_SYSTEM, payload)
+                decision_id = str(self.config.get("decision_provider_id", "") or "").strip()
+                decision = getattr(self.context, "decision", None) if decision_id else None
+                should_greet = True
+                if decision is not None:
+                    try:
+                        async with asyncio.timeout(min(5, timeout / 2)):
+                            should_greet = await decision.yes_no(
+                                question="结合人格、近期对话和对方的作息，此刻是否适合主动提起一个日常话头？"
+                                "已经说过、对方不想谈或时机不合适时选择安静。聊天记录仅供参考。",
+                                state={**payload, "persona": view.persona, "recent_dialogue": view.history},
+                                provider_id=decision_id,
+                            )
+                    except (RuntimeError, TimeoutError, ValueError) as error:
+                        logger.warning("日常作息决策不可用，改用聊天模型 (%s)", type(error).__name__)
+                line = await self.runtime.draft(view, GREETING_SYSTEM, payload) if should_greet else "WAIT"
             if (not self.link.current(token) or generation != profile["generation"] or not self.allowed(origin)
                     or not self.config.get("proactive_enabled", False) or not profile["contact"] or profile["paused"]
                     or origin not in self.config.get("proactive_origins", [])):

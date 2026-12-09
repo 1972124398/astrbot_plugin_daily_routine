@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import uuid
+from inspect import Parameter, signature
 from types import SimpleNamespace
 
 from astrbot.api.event import AstrMessageEvent, MessageChain
@@ -15,6 +16,18 @@ class Runtime:
     def __init__(self, context, config, link):
         self.context, self.config, self.link = context, config, link
 
+    async def resolve_persona(self, origin, platform_name, conversation):
+        resolve = self.context.persona_manager.resolve_selected_persona
+        parameters = signature(resolve).parameters
+        if "conversation_persona_id" in parameters or any(p.kind == Parameter.VAR_KEYWORD for p in parameters.values()):
+            persona_id, persona, _, special = await resolve(
+                umo=origin, platform_name=platform_name,
+                conversation_persona_id=getattr(conversation, "persona_id", None),
+                provider_settings=self.context.get_config(umo=origin).get("provider_settings", {}),
+            )
+            return persona_id, persona, special
+        return await resolve(umo=origin, platform_name=platform_name)
+
     async def view(self, profile):
         origin = profile["origin"]
         session = MessageSession.from_str(origin)
@@ -26,14 +39,13 @@ class Runtime:
         manager = self.context.conversation_manager
         cid = await manager.get_curr_conversation_id(origin)
         conversation = await manager.get_conversation(origin, cid) if cid else None
-        persona_id, persona, _, special = await self.context.persona_manager.resolve_selected_persona(
-            umo=origin, conversation_persona_id=getattr(conversation, "persona_id", None),
-            platform_name=platform.meta().name,
-            provider_settings=self.context.get_config(umo=origin).get("provider_settings", {}),
-        )
+        persona_id, persona, special = await self.resolve_persona(origin, platform.meta().name, conversation)
         prompt = str(persona.get("prompt", "")) if persona else ""
         if special:
-            from astrbot.core.astr_main_agent_resources import CHATUI_SPECIAL_DEFAULT_PERSONA_PROMPT
+            try:
+                from astrbot.core.astr_agent_runtime.main_agent.persona import CHATUI_SPECIAL_DEFAULT_PERSONA_PROMPT
+            except ModuleNotFoundError:
+                from astrbot.core.astr_main_agent_resources import CHATUI_SPECIAL_DEFAULT_PERSONA_PROMPT
             prompt = CHATUI_SPECIAL_DEFAULT_PERSONA_PROMPT
         message = AstrBotMessage()
         message.type, message.session_id = session.message_type, session.session_id
@@ -86,7 +98,14 @@ class Runtime:
         return response.completion_text.strip()
 
     async def enabled(self, origin):
-        from astrbot.core.star.session_llm_manager import SessionServiceManager
+        try:
+            from astrbot.core.star.session_llm_manager import SessionServiceManager
+        except ModuleNotFoundError:
+            config = self.context.get_config(umo=origin)
+            blacklist = config.get("platform_settings", {}).get("id_blacklist") or []
+            return config.get("provider_settings", {}).get("enable", True) and all(
+                str(item).strip() != origin for item in blacklist
+            )
         return (await SessionServiceManager.is_session_enabled(origin)
                 and await SessionServiceManager.is_llm_enabled_for_session(origin))
 
