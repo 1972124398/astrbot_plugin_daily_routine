@@ -79,6 +79,16 @@ class Hooks(unittest.IsolatedAsyncioTestCase):
         # Restore save for teardown.
         self.plugin.store = __import__("astrbot_plugin_daily_routine.store", fromlist=["Store"]).Store(self.temp.name)
 
+    async def test_records_the_corrected_daily_routine_from_merged_messages(self):
+        event = Event("我原本周一休息")
+        event.set_extra("san_si_er_xing.merged_dialogue.v1", {
+            "text": "我原本周一休息\n从下周起换成周三",
+        })
+        await self.prepare(event)
+        profile = self.plugin.state["profiles"][event.get_extra(TURN)["key"]]
+        self.assertEqual([item["text"] for item in profile["pending"]],
+                         ["我原本周一休息\n从下周起换成周三"])
+
     async def test_group_people_and_personas_are_separate(self):
         await self.prepare(Event(origin="test:GroupMessage:g", sender="a"))
         await self.prepare(Event(origin="test:GroupMessage:g", sender="b"))

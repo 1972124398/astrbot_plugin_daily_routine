@@ -146,7 +146,8 @@ class DailyRoutine(Star):
         origin = str(event.unified_msg_origin)
         if not self.allowed(origin) or not human_event(event) or event.get_extra(TURN):
             return
-        human = text(event.get_message_str(), 6000)
+        merged = event.get_extra("san_si_er_xing.merged_dialogue.v1") or {}
+        human = text(merged.get("text") or event.get_message_str(), 6000)
         if not human or human.startswith("/") or not event.get_sender_id():
             return
         key, profile = self.identity(event)
