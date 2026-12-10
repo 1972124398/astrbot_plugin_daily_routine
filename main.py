@@ -15,6 +15,7 @@ from astrbot.api.provider import ProviderRequest
 from astrbot.api.star import Context, Star, StarTools
 from astrbot.core.agent.message import TextPart
 
+from .model_options import add_decision_model_options
 from .interop import CompanionLink
 from .routine import (EXTRACT_SYSTEM, GREETING_SYSTEM, GUIDANCE, KINDS, LABELS, advice, apply_updates,
                       conversation_key, curiosity_due, human_event, minute, opportunities, parse_updates,
@@ -32,6 +33,7 @@ class DailyRoutine(Star):
     def __init__(self, context: Context, config: AstrBotConfig):
         super().__init__(context)
         self.config = config
+        add_decision_model_options(context, config, ("decision_provider_id",))
         self.store = Store(StarTools.get_data_dir(NAME))
         self.state = empty_state()
         self.link = CompanionLink(context, config)

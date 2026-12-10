@@ -87,11 +87,11 @@
     "_special": "umo"
   },
   "decision_provider_id": {
-    "description": "主动问候决策模型 ID",
+    "description": "主动问候决策模型",
     "type": "string",
     "default": "",
     "_special": "select_provider_decision",
-    "hint": "选择或填写 AstrBot「模型提供商 → 判断」中的提供商 ID。决策模型判断此刻是否适合开口，问候正文由原模型生成。留空或决策服务不可用时沿用原流程。"
+    "hint": "从 AstrBot「模型提供商 → 判断」中选择具体模型。新增判断模型后，重载插件可刷新候选项。用于判断现在是否适合问候。留空或决策服务不可用时，由问候模型判断。"
   },
   "greeting_provider_id": {
     "description": "主动问候模型",
